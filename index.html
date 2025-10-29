@@ -3,20 +3,488 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>🐍 Animated Snake Game</title>
-  <link rel="stylesheet" href="style.css" />
+  <title>Snake PakyFun Party Edition</title>
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka+One&family=Poppins:wght@400;600&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #0a0e1a;
+      --grid: #1a2332;
+      --snake-head: #7c3aed;
+      --snake-body: #a78bfa;
+      --food: #f72585;
+      --glow: #c084fc;
+      --text: #e0e7ff;
+      --accent: #f59e0b;
+    }
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      background: radial-gradient(circle at center, #1a1a2e, #0f172a);
+      color: var(--text);
+      font-family: 'Poppins', sans-serif;
+      height: 100vh;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      overflow: hidden;
+      touch-action: none;
+    }
+    .container {
+      text-align: center;
+      padding: 16px;
+      max-width: 500px;
+      width: 95vw;
+      position: relative;
+    }
+    h1 {
+      font-family: 'Fredoka One', cursive;
+      font-size: 28px;
+      background: linear-gradient(90deg, #f72585, #7c3aed, #06d6a0);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      margin-bottom: 12px;
+      text-shadow: 0 2px 10px rgba(0,0,0,0.3);
+      animation: titleGlow 3s infinite;
+    }
+    @keyframes titleGlow {
+      0%, 100% { filter: brightness(1); }
+      50% { filter: brightness(1.3) drop-shadow(0 0 12px #7c3aed); }
+    }
+    canvas {
+      display: block;
+      margin: 20px auto;
+      background: var(--grid);
+      border-radius: 16px;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+      border: 3px solid #7c3aed;
+      transition: border-color 0.6s ease;
+      image-rendering: pixelated;
+      image-rendering: crisp-edges;
+    }
+    .info {
+      display: flex;
+      justify-content: space-around;
+      margin: 12px 0;
+      font-weight: 600;
+    }
+    .info div {
+      background: rgba(255,255,255,0.08);
+      padding: 8px 16px;
+      border-radius: 12px;
+      backdrop-filter: blur(6px);
+      border: 1px solid rgba(255,255,255,0.1);
+      box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+      min-width: 100px;
+    }
+    .controls {
+      display: flex;
+      justify-content: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-top: 8px;
+    }
+    button {
+      background: linear-gradient(135deg, #7c3aed, #f72585);
+      border: none;
+      color: white;
+      padding: 12px 24px;
+      border-radius: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      font-size: 16px;
+      transition: all 0.2s;
+      box-shadow: 0 4px 15px rgba(124, 58, 237, 0.4);
+    }
+    button:hover { transform: translateY(-2px); box-shadow: 0 6px 20px rgba(124, 58, 237, 0.5); }
+    button:active { transform: translateY(0); }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    .hint {
+      font-size: 13px;
+      opacity: 0.8;
+      margin-top: 8px;
+    }
+    .confetti {
+      position: absolute;
+      width: 8px;
+      height: 8px;
+      background: #ff0;
+      border-radius: 2px;
+      pointer-events: none;
+      animation: confettiFall 1.5s ease-out forwards;
+    }
+    @keyframes confettiFall {
+      0% { transform: translateY(-100vh) rotate(0deg); opacity: 1; }
+      100% { transform: translateY(100vh) rotate(720deg); opacity: 0; }
+    }
+    @media (max-width: 500px) {
+      h1 { font-size: 22px; }
+      canvas { width: 85vw; height: 85vw; }
+      .info div { font-size: 14px; padding: 6px 12px; }
+      button { padding: 10px 18px; font-size: 14px; }
+    }
+  </style>
 </head>
 <body>
-  <div class="game-container">
-    <h1>🐍 Animated Snake Game</h1>
-    <div id="gameBoard"></div>
+  <div class="container">
+    <h1>Snake PakyFun Party</h1>
+    <canvas id="gameBoard"></canvas>
     <div class="info">
-      <p>Score: <span id="score">0</span></p>
-      <p>Level: <span id="level">1</span></p>
+      <div>Score: <span id="score">0</span></div>
+      <div>Level: <span id="level">1</span></div>
     </div>
-    <button id="startBtn">Start Game</button>
-    <p class="hint">Use arrow keys or swipe to control the snake!</p>
+    <div class="controls">
+      <button id="startBtn">Start</button>
+      <button id="pauseBtn" disabled>Pause</button>
+      <button id="resumeBtn" disabled>Resume</button>
+    </div>
+    <p class="hint">Arrow Keys / Swipe / WASD • Eat to grow!</p>
   </div>
-  <script src="script.js"></script>
+
+  <script>
+    // ============== CANVAS & ELEMENTS ==============
+    const canvas = document.getElementById("gameBoard");
+    const ctx = canvas.getContext("2d");
+    const scoreEl = document.getElementById("score");
+    const levelEl = document.getElementById("level");
+    const startBtn = document.getElementById("startBtn");
+    const pauseBtn = document.getElementById("pauseBtn");
+    const resumeBtn = document.getElementById("resumeBtn");
+
+    // ============== GAME CONSTANTS ==============
+    const GRID_SIZE = 20;
+    let TILE_SIZE;
+    let snake, food, direction, score, level, speed, tonguePhase = 0;
+    let lastTime = 0;
+    let isPaused = false;
+    let gameRunning = false;
+    let inputQueue = [];
+
+    // ============== RESPONSIVE RESIZE ==============
+    function resizeCanvas() {
+      const size = Math.min(400, window.innerWidth * 0.85);
+      canvas.width = size;
+      canvas.height = size;
+      TILE_SIZE = canvas.width / GRID_SIZE;
+    }
+    window.addEventListener("resize", () => {
+      const wasRunning = gameRunning;
+      if (wasRunning) gameRunning = false;
+      resizeCanvas();
+      if (wasRunning) {
+        gameRunning = true;
+        requestAnimationFrame(gameLoop);
+      }
+    });
+    resizeCanvas();
+
+    // ============== INITIALIZATION ==============
+    function init() {
+      resizeCanvas();
+      snake = [{ x: 10, y: 10 }];
+      food = randomFood();
+      direction = { x: 1, y: 0 };
+      score = 0;
+      level = 1;
+      speed = 150; // ms per move – starts slow
+      tonguePhase = 0;
+      inputQueue = [];
+      updateDisplay();
+      draw();
+      canvas.style.borderColor = "#7c3aed";
+    }
+
+    function updateDisplay() {
+      scoreEl.textContent = score;
+      levelEl.textContent = level;
+    }
+
+    function randomFood() {
+      let pos;
+      do {
+        pos = {
+          x: Math.floor(Math.random() * GRID_SIZE),
+          y: Math.floor(Math.random() * GRID_SIZE)
+        };
+      } while (snake.some(s => s.x === pos.x && s.y === pos.y));
+      return pos;
+    }
+
+    // ============== DRAWING ==============
+    function draw() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      // Subtle grid
+      ctx.strokeStyle = "rgba(255,255,255,0.03)";
+      for (let i = 0; i <= GRID_SIZE; i++) {
+        ctx.beginPath();
+        ctx.moveTo(i * TILE_SIZE, 0);
+        ctx.lineTo(i * TILE_SIZE, canvas.height);
+        ctx.moveTo(0, i * TILE_SIZE);
+        ctx.lineTo(canvas.width, i * TILE_SIZE);
+        ctx.stroke();
+      }
+
+      // --- FOOD ---
+      const fx = food.x * TILE_SIZE + TILE_SIZE / 2;
+      const fy = food.y * TILE_SIZE + TILE_SIZE / 2;
+      const pulse = 0.9 + 0.1 * Math.sin(Date.now() * 0.006);
+      ctx.shadowBlur = 22;
+      ctx.shadowColor = "#f72585";
+      ctx.fillStyle = "#f72585";
+      ctx.beginPath();
+      ctx.arc(fx, fy, TILE_SIZE * 0.45 * pulse, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.shadowBlur = 0;
+      // highlight
+      ctx.beginPath();
+      ctx.arc(fx - 4, fy - 4, TILE_SIZE * 0.15, 0, Math.PI * 2);
+      ctx.fillStyle = "#fff";
+      ctx.fill();
+
+      // --- SNAKE ---
+      snake.forEach((seg, i) => {
+        const x = seg.x * TILE_SIZE + TILE_SIZE / 2;
+        const y = seg.y * TILE_SIZE + TILE_SIZE / 2;
+        const isHead = i === 0;
+
+        if (isHead) {
+          // HEAD
+          ctx.shadowBlur = 18;
+          ctx.shadowColor = "#a78bfa";
+          ctx.fillStyle = "#7c3aed";
+          ctx.beginPath();
+          ctx.arc(x, y, TILE_SIZE * 0.45, 0, Math.PI * 2);
+          ctx.fill();
+
+          // EYES
+          const eyeAngle = Math.atan2(direction.y, direction.x);
+          const eyeDist = TILE_SIZE * 0.25;
+          const ex1 = x + Math.cos(eyeAngle - 0.5) * eyeDist;
+          const ey1 = y + Math.sin(eyeAngle - 0.5) * eyeDist;
+          const ex2 = x + Math.cos(eyeAngle + 0.5) * eyeDist;
+          const ey2 = y + Math.sin(eyeAngle + 0.5) * eyeDist;
+
+          ctx.fillStyle = "#fff";
+          ctx.beginPath(); ctx.arc(ex1, ey1, TILE_SIZE * 0.12, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); ctx.arc(ex2, ey2, TILE_SIZE * 0.12, 0, Math.PI * 2); ctx.fill();
+
+          ctx.fillStyle = "#000";
+          ctx.beginPath(); ctx.arc(ex1, ey1, TILE_SIZE * 0.06, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); ctx.arc(ex2, ey2, TILE_SIZE * 0.06, 0, Math.PI * 2); ctx.fill();
+
+          // TONGUE – flickers in/out
+          tonguePhase += 0.2;
+          const tongueLen = TILE_SIZE * (0.6 + 0.5 * Math.sin(tonguePhase));
+          const tx = x + Math.cos(eyeAngle) * tongueLen;
+          const ty = y + Math.sin(eyeAngle) * tongueLen;
+
+          ctx.strokeStyle = "#ff1744";
+          ctx.lineWidth = TILE_SIZE * 0.12;
+          ctx.lineCap = "round";
+          ctx.beginPath();
+          ctx.moveTo(x + Math.cos(eyeAngle) * TILE_SIZE * 0.4, y + Math.sin(eyeAngle) * TILE_SIZE * 0.4);
+          ctx.lineTo(tx, ty);
+          ctx.stroke();
+
+          ctx.fillStyle = "#ff1744";
+          ctx.beginPath();
+          ctx.arc(tx, ty, TILE_SIZE * 0.08, 0, Math.PI * 2);
+          ctx.fill();
+
+        } else {
+          // BODY – gradient color
+          const hue = 280 + (i * 6) % 80;
+          ctx.fillStyle = `hsl(${hue}, 70%, 65%)`;
+          ctx.shadowBlur = 8;
+          ctx.shadowColor = "#7c3aed";
+
+          const radius = TILE_SIZE * 0.4 - i * 0.25;
+          if (radius > 0) {
+            ctx.beginPath();
+            ctx.roundRect(x - radius, y - radius, radius * 2, radius * 2, radius * 0.5);
+            ctx.fill();
+          }
+        }
+      });
+      ctx.shadowBlur = 0;
+    }
+
+    // ============== INPUT ==============
+    function changeDirection(dx, dy) {
+      if (!gameRunning || isPaused) return;
+      const last = inputQueue.length ? inputQueue[inputQueue.length - 1] : direction;
+      if (last.x + dx !== 0 || last.y + dy !== 0) {
+        inputQueue.push({ x: dx, y: dy });
+      }
+    }
+
+    document.addEventListener("keydown", e => {
+      if (["ArrowUp", "w", "W"].includes(e.key) && direction.y === 0) changeDirection(0, -1);
+      if (["ArrowDown", "s", "S"].includes(e.key) && direction.y === 0) changeDirection(0, 1);
+      if (["ArrowLeft", "a", "A"].includes(e.key) && direction.x === 0) changeDirection(-1, 0);
+      if (["ArrowRight", "d", "D"].includes(e.key) && direction.x === 0) changeDirection(1, 0);
+    });
+
+    // Swipe
+    let touchStart = null;
+    canvas.addEventListener("touchstart", e => {
+      touchStart = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+    }, { passive: true });
+    canvas.addEventListener("touchend", e => {
+      if (!touchStart) return;
+      const dx = e.changedTouches[0].clientX - touchStart.x;
+      const dy = e.changedTouches[0].clientY - touchStart.y;
+      if (Math.abs(dx) > 30 || Math.abs(dy) > 30) {
+        if (Math.abs(dx) > Math.abs(dy)) changeDirection(dx > 0 ? 1 : -1, 0);
+        else changeDirection(0, dy > 0 ? 1 : -1);
+      }
+      touchStart = null;
+    });
+
+    // ============== GAME LOGIC ==============
+    let moveTimer = 0;
+    function update(delta) {
+      if (isPaused || !gameRunning) return;
+
+      // Process queued direction
+      if (inputQueue.length) direction = inputQueue.shift();
+
+      moveTimer += delta;
+      if (moveTimer >= speed) {
+        moveTimer = 0;
+
+        const head = {
+          x: (snake[0].x + direction.x + GRID_SIZE) % GRID_SIZE,
+          y: (snake[0].y + direction.y + GRID_SIZE) % GRID_SIZE
+        };
+
+        // Self collision
+        if (snake.some(s => s.x === head.x && s.y === head.y)) {
+          gameOver();
+          return;
+        }
+
+        snake.unshift(head);
+
+        // Food?
+        if (head.x === food.x && head.y === food.y) {
+          score += 10 + level * 2;
+          createParticles(food.x, food.y, 18);
+          food = randomFood();
+
+          // Level up every 60 points
+          if (score % 60 === 0) nextLevel();
+        } else {
+          snake.pop();
+        }
+
+        updateDisplay();
+      }
+    }
+
+    function nextLevel() {
+      level++;
+      speed = Math.max(60, speed - 20); // increase speed per level
+      canvas.style.borderColor = `hsl(${(level * 77) % 360}, 100%, 60%)`;
+      createConfetti(35);
+      createParticles(snake[0].x, snake[0].y, 30);
+      updateDisplay();
+    }
+
+    function gameOver() {
+      gameRunning = false;
+      pauseBtn.disabled = true;
+      resumeBtn.disabled = true;
+      setTimeout(() => {
+        alert(`Game Over! Score: ${score} | Level: ${level}`);
+        startBtn.disabled = false;
+      }, 120);
+    }
+
+    // ============== PARTICLES & CONFETTI ==============
+    function createParticles(gridX, gridY, count) {
+      const x = gridX * TILE_SIZE + TILE_SIZE / 2;
+      const y = gridY * TILE_SIZE + TILE_SIZE / 2;
+      for (let i = 0; i < count; i++) {
+        const angle = Math.random() * Math.PI * 2;
+        const speed = Math.random() * 3 + 2;
+        const p = document.createElement("div");
+        p.className = "confetti";
+        p.style.left = (x + Math.cos(angle) * 20) + "px";
+        p.style.top = (y + Math.sin(angle) * 20) + "px";
+        p.style.background = `hsl(${Math.random()*60 + 10}, 100%, 60%)`;
+        document.body.appendChild(p);
+        setTimeout(() => p.remove(), 1500);
+      }
+    }
+
+    function createConfetti(count) {
+      for (let i = 0; i < count; i++) {
+        const p = document.createElement("div");
+        p.className = "confetti";
+        p.style.left = Math.random() * window.innerWidth + "px";
+        p.style.background = `hsl(${Math.random()*360}, 100%, 60%)`;
+        p.style.animationDelay = Math.random() * 0.5 + "s";
+        document.body.appendChild(p);
+        setTimeout(() => p.remove(), 2000);
+      }
+    }
+
+    // ============== MAIN LOOP ==============
+    function gameLoop(timestamp) {
+      if (!lastTime) lastTime = timestamp;
+      const delta = timestamp - lastTime;
+      lastTime = timestamp;
+
+      update(delta);
+      draw();
+
+      if (gameRunning) requestAnimationFrame(gameLoop);
+    }
+
+    // ============== BUTTONS ==============
+    startBtn.onclick = () => {
+      init();
+      gameRunning = true;
+      isPaused = false;
+      startBtn.disabled = true;
+      pauseBtn.disabled = false;
+      resumeBtn.disabled = true;
+      lastTime = 0;
+      requestAnimationFrame(gameLoop);
+    };
+
+    pauseBtn.onclick = () => {
+      isPaused = true;
+      pauseBtn.disabled = true;
+      resumeBtn.disabled = false;
+    };
+
+    resumeBtn.onclick = () => {
+      isPaused = false;
+      resumeBtn.disabled = true;
+      pauseBtn.disabled = false;
+      lastTime = performance.now();
+      requestAnimationFrame(gameLoop);
+    };
+
+    // ============== ROUND RECT POLYFILL ==============
+    CanvasRenderingContext2D.prototype.roundRect = function (x, y, w, h, r) {
+      this.beginPath();
+      this.moveTo(x + r, y);
+      this.lineTo(x + w - r, y);
+      this.quadraticCurveTo(x + w, y, x + w, y + r);
+      this.lineTo(x + w, y + h - r);
+      this.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+      this.lineTo(x + r, y + h);
+      this.quadraticCurveTo(x, y + h, x, y + h - r);
+      this.lineTo(x, y + r);
+      this.quadraticCurveTo(x, y, x + r, y);
+      this.closePath();
+      return this;
+    };
+
+    // ============== START ==============
+    init();
+  </script>
 </body>
 </html>
